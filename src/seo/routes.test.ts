@@ -48,12 +48,19 @@ describe('VoxForging SEO metadata and structured data', () => {
     assert.equal(countOccurrences(/property="og:description"/g), 1);
     assert.equal(countOccurrences(/property="og:type"/g), 1);
     assert.equal(countOccurrences(/property="og:url"/g), 1);
+    assert.equal(
+      countOccurrences(
+        /https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-1621341797565931/g
+      ),
+      1
+    );
 
     assert.ok(
       html.includes(
         '<meta name="google-site-verification" content="Hdt4H3CRVRFHVYkSTUolENHtLKPEsHH7aWgHmaqVGL4" />'
       )
     );
+    assert.ok(html.includes('crossorigin="anonymous"'));
     assert.ok(
       html.includes(
         '<meta property="og:description" content="Forge Your Voice. Shape Your Sound." />'
