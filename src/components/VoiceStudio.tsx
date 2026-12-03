@@ -7,6 +7,7 @@ import {
   Play,
   RotateCcw,
   Scissors,
+  SlidersHorizontal,
   Square,
   Trash2,
   Upload,
@@ -23,12 +24,21 @@ import {
   buildPitchSpeedBuffer,
   createDemoClipVariant,
   createDemoVoiceBuffer,
-  renderTransformedWav,
+  encodeOriginalAudio,
+  renderTransformedAudio,
 } from '../audio/engine';
 import {
   buildBatchOutputFilename,
   deduplicateFilenames,
 } from '../audio/batch';
+import {
+  buildExportFilename,
+  DEFAULT_EXPORT_OPTIONS,
+  EXPORT_FORMATS,
+  ExportFormatId,
+  ExportOptions,
+  getExportFormatMeta,
+} from '../audio/exportFormats';
 import { createZipArchive } from '../audio/zipArchive';
 import {
   getPresetById,
@@ -40,6 +50,7 @@ import { clampTrimRange, sliceAudioBuffer } from '../audio/trimmer';
 import { computeWaveformPeaks, formatTimecode } from '../audio/waveform';
 import { BatchQueueItem, BatchQueuePanel } from './BatchQueuePanel';
 import { EffectLibrary } from './EffectLibrary';
+import { ExportOptionsPanel } from './ExportOptionsPanel';
 import { FrequencySpectrum } from './FrequencySpectrum';
 import { WaveformPlayer } from './WaveformPlayer';
 
@@ -96,6 +107,10 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [exportOptions, setExportOptions] = useState<ExportOptions>(
+    DEFAULT_EXPORT_OPTIONS
+  );
+  const [showExportOptions, setShowExportOptions] = useState<boolean>(false);
   const [isDecoding, setIsDecoding] = useState<boolean>(false);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -713,8 +728,13 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     setErrorMessage(null);
     setIsBatchProcessing(true);
 
+    const formatMeta = getExportFormatMeta(exportOptions.formatId);
     const rawNames = batchItems.map((item) =>
-      buildBatchOutputFilename(item.originalName, activePreset)
+      buildBatchOutputFilename(
+        item.originalName,
+        activePreset,
+        formatMeta.extension
+      )
     );
     const uniqueNames = deduplicateFilenames(rawNames);
     let successCount = 0;
@@ -730,14 +750,15 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
       );
 
       try {
-        const { renderedBuffer, wavBlob } = await renderTransformedWav(
+        const { renderedBuffer, blob } = await renderTransformedAudio(
           target.sourceBuffer,
           {
             presetId: activePreset,
             pitchSemitones,
             speed,
             intensity: effectIntensity,
-          }
+          },
+          exportOptions
         );
         successCount += 1;
         setBatchItems((prev) =>
@@ -747,7 +768,7 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
                   ...item,
                   status: 'ready',
                   renderedBuffer,
-                  wavBlob,
+                  wavBlob: blob,
                   outputFilename: uniqueNames[i],
                 }
               : item
@@ -770,7 +791,7 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
 
     setIsBatchProcessing(false);
     setStatusMessage(
-      `Processed ${successCount} of ${batchItems.length} files with ${getPresetById(activePreset).name}. Ready to download.`
+      `Processed ${successCount} of ${batchItems.length} files (${formatMeta.shortLabel}) with ${getPresetById(activePreset).name}. Ready to download.`
     );
   };
 
@@ -787,9 +808,14 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
 
   const handleDownloadBatchItem = (item: BatchQueueItem) => {
     if (!item.wavBlob) return;
+    const formatMeta = getExportFormatMeta(exportOptions.formatId);
     const filename =
       item.outputFilename ??
-      buildBatchOutputFilename(item.originalName, activePreset);
+      buildBatchOutputFilename(
+        item.originalName,
+        activePreset,
+        formatMeta.extension
+      );
     triggerBlobDownload(item.wavBlob, filename);
     setStatusMessage(`Downloaded ${filename}.`);
   };
@@ -798,11 +824,16 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     const ready = batchItems.filter((i) => i.status === 'ready' && i.wavBlob);
     if (ready.length === 0) return;
 
+    const formatMeta = getExportFormatMeta(exportOptions.formatId);
     const entries = await Promise.all(
       ready.map(async (item) => ({
         filename:
           item.outputFilename ??
-          buildBatchOutputFilename(item.originalName, activePreset),
+          buildBatchOutputFilename(
+            item.originalName,
+            activePreset,
+            formatMeta.extension
+          ),
         data: new Uint8Array(await item.wavBlob!.arrayBuffer()),
       }))
     );
@@ -811,10 +842,12 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     const zipBlob = new Blob([zipBytes.buffer as ArrayBuffer], {
       type: 'application/zip',
     });
-    const zipName = `voxforging-batch-${activePreset}.zip`;
+    const zipName = `voxforging-batch-${activePreset}-${formatMeta.extension}.zip`;
     triggerBlobDownload(zipBlob, zipName);
     const kb = Math.max(1, Math.round(zipBlob.size / 1024));
-    setStatusMessage(`Downloaded ${zipName} (${ready.length} WAVs · ${kb} KB).`);
+    setStatusMessage(
+      `Downloaded ${zipName} (${ready.length} ${formatMeta.extension.toUpperCase()} files · ${kb} KB).`
+    );
   };
 
   const handlePreviewBatchItem = (item: BatchQueueItem) => {
@@ -1071,33 +1104,119 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     }
   };
 
-  const handleExportWav = async () => {
-    if (!sourceBuffer || isExporting) return;
+  const sourceDuration = sourceBuffer?.duration ?? 0;
+  const trimStartRatio = sourceDuration > 0 ? trimStart / sourceDuration : 0;
+  const trimEndRatio = sourceDuration > 0 ? trimEnd / sourceDuration : 1;
+  const isTrimActive =
+    sourceDuration > 0 &&
+    (trimStart > 0.05 || trimEnd < sourceDuration - 0.05);
+
+  const getAudioSliceForExport = () => {
+    if (!sourceBuffer) return null;
+    if (exportOptions.selection === 'full' || !isTrimActive) {
+      return sourceBuffer;
+    }
+    return sliceAudioBuffer(null, sourceBuffer, trimStart, trimEnd);
+  };
+
+  const handleExportProcessed = async () => {
+    const sliceForExport = getAudioSliceForExport();
+    if (!sliceForExport || isExporting) return;
     setIsExporting(true);
     setErrorMessage(null);
     try {
-      const sliceForExport = sliceAudioBuffer(null, sourceBuffer, trimStart, trimEnd);
-      const { wavBlob } = await renderTransformedWav(sliceForExport, {
-        presetId: activePreset,
-        pitchSemitones,
-        speed,
-        intensity: effectIntensity,
-      });
+      const { blob } = await renderTransformedAudio(
+        sliceForExport,
+        {
+          presetId: activePreset,
+          pitchSemitones,
+          speed,
+          intensity: effectIntensity,
+        },
+        exportOptions
+      );
 
-      const url = URL.createObjectURL(wavBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      const slug = activePreset;
-      a.download = `voxforging-${slug}.wav`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const filename = buildExportFilename(activePreset, exportOptions.formatId);
+      triggerBlobDownload(blob, filename);
 
-      const kb = Math.max(1, Math.round(wavBlob.size / 1024));
-      setStatusMessage(`Exported voxforging-${slug}.wav (${kb} KB).`);
+      const kb = Math.max(1, Math.round(blob.size / 1024));
+      setStatusMessage(`Exported ${filename} (${kb} KB).`);
     } catch {
-      setErrorMessage('Failed to export WAV file. Please try again.');
+      setErrorMessage('Failed to export audio file. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportOriginal = async () => {
+    const sliceForExport = getAudioSliceForExport();
+    if (!sliceForExport || isExporting) return;
+    setIsExporting(true);
+    setErrorMessage(null);
+    try {
+      const { blob } = encodeOriginalAudio(sliceForExport, exportOptions);
+      const filename = buildExportFilename('original', exportOptions.formatId);
+      triggerBlobDownload(blob, filename);
+
+      const kb = Math.max(1, Math.round(blob.size / 1024));
+      setStatusMessage(`Exported ${filename} (${kb} KB).`);
+    } catch {
+      setErrorMessage('Failed to export original audio. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportABZip = async () => {
+    const sliceForExport = getAudioSliceForExport();
+    if (!sliceForExport || isExporting) return;
+    setIsExporting(true);
+    setErrorMessage(null);
+    try {
+      const originalRes = encodeOriginalAudio(sliceForExport, exportOptions);
+      const processedRes = await renderTransformedAudio(
+        sliceForExport,
+        {
+          presetId: activePreset,
+          pitchSemitones,
+          speed,
+          intensity: effectIntensity,
+        },
+        exportOptions
+      );
+
+      const originalName = buildExportFilename(
+        'original',
+        exportOptions.formatId
+      );
+      const processedName = buildExportFilename(
+        activePreset,
+        exportOptions.formatId
+      );
+
+      const zipBytes = createZipArchive([
+        {
+          filename: originalName,
+          data: new Uint8Array(await originalRes.blob.arrayBuffer()),
+        },
+        {
+          filename: processedName,
+          data: new Uint8Array(await processedRes.blob.arrayBuffer()),
+        },
+      ]);
+
+      const zipBlob = new Blob([zipBytes.buffer as ArrayBuffer], {
+        type: 'application/zip',
+      });
+      const zipName = `voxforging-ab-${activePreset}.zip`;
+      triggerBlobDownload(zipBlob, zipName);
+
+      const kb = Math.max(1, Math.round(zipBlob.size / 1024));
+      setStatusMessage(
+        `Exported ${zipName} (Original + ${getPresetById(activePreset).name} · ${kb} KB).`
+      );
+    } catch {
+      setErrorMessage('Failed to export A/B comparison pack. Please try again.');
     } finally {
       setIsExporting(false);
     }
@@ -1114,13 +1233,6 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     setStatusMessage(null);
     setErrorMessage(null);
   };
-
-  const sourceDuration = sourceBuffer?.duration ?? 0;
-  const trimStartRatio = sourceDuration > 0 ? trimStart / sourceDuration : 0;
-  const trimEndRatio = sourceDuration > 0 ? trimEnd / sourceDuration : 1;
-  const isTrimActive =
-    sourceDuration > 0 &&
-    (trimStart > 0.05 || trimEnd < sourceDuration - 0.05);
 
   const handleTrimStartChange = (nextStart: number) => {
     if (!sourceBuffer) return;
@@ -1146,6 +1258,8 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   };
 
   const activePresetObj = getPresetById(activePreset);
+  const activeExportFormat = getExportFormatMeta(exportOptions.formatId);
+  const activeExportExtUpper = activeExportFormat.extension.toUpperCase();
   const isCustomSliders =
     pitchSemitones !== activePresetObj.pitchSemitones ||
     Math.abs(speed - activePresetObj.speed) > 0.005;
@@ -1499,16 +1613,78 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleExportWav}
-              disabled={!sourceBuffer || isRecording || isExporting}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              {isExporting ? 'Rendering WAV...' : 'Download WAV'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <select
+                id="quick-export-format"
+                aria-label="Quick export format"
+                value={exportOptions.formatId}
+                disabled={isExporting}
+                onChange={(e) => {
+                  setExportOptions((prev) => ({
+                    ...prev,
+                    formatId: e.target.value as ExportFormatId,
+                  }));
+                  markBatchOutdated();
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-blue-700 focus:outline-2 focus:outline-blue-700/20 min-h-[44px]"
+              >
+                {EXPORT_FORMATS.map((fmt) => (
+                  <option key={fmt.id} value={fmt.id}>
+                    {fmt.label}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                data-testid="toggle-export-options-btn"
+                onClick={() => setShowExportOptions((prev) => !prev)}
+                aria-expanded={showExportOptions}
+                aria-controls="export-options-panel"
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-colors min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer ${
+                  showExportOptions
+                    ? 'border-blue-700 bg-blue-50 text-blue-800'
+                    : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                Export Options
+              </button>
+
+              <button
+                type="button"
+                data-testid="primary-download-btn"
+                onClick={handleExportProcessed}
+                disabled={!sourceBuffer || isRecording || isExporting}
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {isExporting
+                  ? `Rendering ${activeExportExtUpper}...`
+                  : `Download ${activeExportExtUpper}`}
+              </button>
+            </div>
           </div>
+
+          {showExportOptions && (
+            <ExportOptionsPanel
+              options={exportOptions}
+              sourceSampleRate={sourceBuffer?.sampleRate ?? 44100}
+              trimmedDuration={Math.max(0, trimEnd - trimStart)}
+              fullDuration={sourceDuration}
+              isTrimActive={isTrimActive}
+              hasAudio={Boolean(sourceBuffer) && !isRecording}
+              isBusy={isExporting}
+              activePresetName={activePresetObj.name}
+              onChange={(next) => {
+                setExportOptions(next);
+                markBatchOutdated();
+              }}
+              onDownloadProcessed={() => void handleExportProcessed()}
+              onDownloadOriginal={() => void handleExportOriginal()}
+              onDownloadABZip={() => void handleExportABZip()}
+            />
+          )}
         </div>
       ) : (
         <div className="mt-5">
@@ -1518,9 +1694,14 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
             pitchSemitones={pitchSemitones}
             speed={speed}
             intensity={effectIntensity}
+            exportOptions={exportOptions}
             isBatchProcessing={isBatchProcessing}
             isDecodingBatch={isDecodingBatch}
             previewingId={previewingBatchId}
+            onChangeExportOptions={(next) => {
+              setExportOptions(next);
+              markBatchOutdated();
+            }}
             onAddFiles={(files) => void addFilesToBatch(files)}
             onLoadDemoBatch={handleLoadDemoBatch}
             onProcessAll={() => void handleProcessBatchAll()}
@@ -1706,8 +1887,8 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
 
             <div className="border-t border-slate-100 pt-4 text-xs leading-relaxed text-slate-500">
               Pitch, speed, and effect intensity process locally via WSOLA
-              time-stretching and multi-node Web Audio DSP before 16-bit WAV
-              export.
+              time-stretching and multi-node Web Audio DSP before local WAV, MP3,
+              FLAC, or AIFF export.
             </div>
           </div>
         </div>

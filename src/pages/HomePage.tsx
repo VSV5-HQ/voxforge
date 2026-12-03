@@ -86,12 +86,12 @@ export function HomePage({ studioRef, demoTrigger, onNavigate }: HomePageProps) 
           <div className="rounded-xl border border-slate-200 bg-white p-6">
             <p className="font-mono-num text-xs font-semibold text-blue-700">03</p>
             <h3 className="mt-2 font-display text-lg font-semibold text-slate-900">
-              Visualize, Compare &amp; Export WAV
+              Visualize, Compare &amp; Multi-Format Export
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
               Monitor output through the live frequency visualizer, switch A/B
               comparison between original and processed audio, and download
-              16-bit WAV files or batch ZIP archives.
+              WAV (16/24/32-bit), MP3, FLAC, AIFF, A/B packs, or batch ZIP archives.
             </p>
           </div>
         </div>

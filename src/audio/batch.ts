@@ -26,11 +26,13 @@ export function sanitizeBaseFilename(filename: string): string {
 
 export function buildBatchOutputFilename(
   originalFilename: string,
-  effectSlug: string
+  effectSlug: string,
+  extension = 'wav'
 ): string {
   const base = sanitizeBaseFilename(originalFilename);
   const slug = sanitizeBaseFilename(effectSlug);
-  return `${base}-${slug}.wav`;
+  const ext = extension.replace(/^\.+/, '').toLowerCase() || 'wav';
+  return `${base}-${slug}.${ext}`;
 }
 
 export function deduplicateFilenames(names: string[]): string[] {

@@ -13,6 +13,7 @@ export interface RouteMeta {
   label: string;
   title: string;
   description: string;
+  ogDescription?: string;
 }
 
 export const SITE_URL = 'https://voxforge-6an.pages.dev';
@@ -24,6 +25,7 @@ export const ROUTES: Record<RoutePath, RouteMeta> = {
     title: 'VoxForging – Online Voice Changer & Audio Studio',
     description:
       'Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio.',
+    ogDescription: 'Forge Your Voice. Shape Your Sound.',
   },
   '/how-it-works': {
     path: '/how-it-works',
@@ -106,8 +108,10 @@ export function applyPageSeo(path: RoutePath): void {
 
   const canonicalUrl = `${SITE_URL}${meta.path}`;
   setMeta('meta[name="description"]', meta.description);
+  setMeta('meta[property="og:site_name"]', 'VoxForging');
+  setMeta('meta[property="og:type"]', 'website');
   setMeta('meta[property="og:title"]', meta.title);
-  setMeta('meta[property="og:description"]', meta.description);
+  setMeta('meta[property="og:description"]', meta.ogDescription ?? meta.description);
   setMeta('meta[property="og:url"]', canonicalUrl);
   setMeta('meta[name="twitter:title"]', meta.title);
   setMeta('meta[name="twitter:description"]', meta.description);

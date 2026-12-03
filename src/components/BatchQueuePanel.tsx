@@ -11,6 +11,12 @@ import {
   Archive,
 } from 'lucide-react';
 import { BatchItemStatus, summarizeBatchStatus } from '../audio/batch';
+import {
+  EXPORT_FORMATS,
+  ExportFormatId,
+  ExportOptions,
+  getExportFormatMeta,
+} from '../audio/exportFormats';
 import { formatTimecode } from '../audio/waveform';
 
 export interface BatchQueueItem {
@@ -30,9 +36,11 @@ interface BatchQueuePanelProps {
   pitchSemitones: number;
   speed: number;
   intensity?: number;
+  exportOptions: ExportOptions;
   isBatchProcessing: boolean;
   isDecodingBatch: boolean;
   previewingId: string | null;
+  onChangeExportOptions: (next: ExportOptions) => void;
   onAddFiles: (files: FileList) => void;
   onLoadDemoBatch: () => void;
   onProcessAll: () => void;
@@ -49,9 +57,11 @@ export function BatchQueuePanel({
   pitchSemitones,
   speed,
   intensity = 1,
+  exportOptions,
   isBatchProcessing,
   isDecodingBatch,
   previewingId,
+  onChangeExportOptions,
   onAddFiles,
   onLoadDemoBatch,
   onProcessAll,
@@ -63,11 +73,13 @@ export function BatchQueuePanel({
 }: BatchQueuePanelProps) {
   const summary = summarizeBatchStatus(items.map((i) => i.status));
   const readyItems = items.filter((i) => i.status === 'ready' && i.wavBlob);
+  const formatMeta = getExportFormatMeta(exportOptions.formatId);
+  const extUpper = formatMeta.extension.toUpperCase();
 
   return (
     <div className="space-y-4">
       {/* Batch Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="text-xs text-slate-600">
           <span className="font-semibold text-slate-900">
             {summary.total} {summary.total === 1 ? 'file' : 'files'} queued
@@ -76,14 +88,45 @@ export function BatchQueuePanel({
             ·
           </span>
           <span>
-            Target: <strong className="font-semibold text-slate-800">{activePresetName}</strong>{' '}
+            Target:{' '}
+            <strong className="font-semibold text-slate-800">
+              {activePresetName}
+            </strong>{' '}
             <span className="font-mono-num">
-              ({pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} st · {speed.toFixed(2)}x · {Math.round(intensity * 100)}%)
+              ({pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones} st ·{' '}
+              {speed.toFixed(2)}x · {Math.round(intensity * 100)}%)
             </span>
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="batch-export-format"
+              className="text-xs font-semibold text-slate-700 whitespace-nowrap"
+            >
+              Output:
+            </label>
+            <select
+              id="batch-export-format"
+              value={exportOptions.formatId}
+              disabled={isBatchProcessing}
+              onChange={(e) =>
+                onChangeExportOptions({
+                  ...exportOptions,
+                  formatId: e.target.value as ExportFormatId,
+                })
+              }
+              className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-blue-700 focus:outline-2 focus:outline-blue-700/20 min-h-[40px]"
+            >
+              {EXPORT_FORMATS.map((fmt) => (
+                <option key={fmt.id} value={fmt.id}>
+                  {fmt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <label className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 cursor-pointer min-h-[40px] whitespace-nowrap shrink-0">
             <Plus className="h-4 w-4 text-slate-600" aria-hidden="true" />
             {isDecodingBatch ? 'Loading...' : 'Add Audio Files'}
@@ -163,6 +206,9 @@ export function BatchQueuePanel({
                   : null;
                 const displayDuration =
                   item.renderedBuffer?.duration ?? item.sourceBuffer.duration;
+                const itemExt = item.outputFilename
+                  ? item.outputFilename.split('.').pop()?.toUpperCase() ?? extUpper
+                  : extUpper;
 
                 return (
                   <tr
@@ -240,7 +286,7 @@ export function BatchQueuePanel({
                           className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                         >
                           <Download className="h-3 w-3" aria-hidden="true" />
-                          WAV
+                          {itemExt}
                         </button>
 
                         <button
@@ -290,7 +336,7 @@ export function BatchQueuePanel({
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:bg-slate-200 disabled:text-slate-400 min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
         >
           <Archive className="h-4 w-4" aria-hidden="true" />
-          Download All ({readyItems.length} WAVs as ZIP)
+          Download All ({readyItems.length} {extUpper}s as ZIP)
         </button>
       </div>
     </div>

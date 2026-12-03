@@ -10,6 +10,15 @@ import {
 import { clamp, processPitchAndSpeedChannel } from './pitchShifter';
 import { PresetId } from './presets';
 import { encodeWav } from './wavEncoder';
+import {
+  DEFAULT_EXPORT_OPTIONS,
+  encodeAudioToFormat,
+  ExportOptions,
+  getExportFormatMeta,
+  prepareAudioForExport,
+  resolveExportChannels,
+  resolveExportSampleRate,
+} from './exportFormats';
 
 export interface EffectSettings {
   presetId: PresetId | 'custom';
@@ -1227,4 +1236,78 @@ export async function renderTransformedWav(
   });
 
   return { renderedBuffer, wavBlob };
+}
+
+/**
+ * Renders the complete transformed audio offline via OfflineAudioContext
+ * and encodes into the chosen format (WAV 16/24/32-bit, MP3, FLAC, AIFF),
+ * sample rate, channel count, and optional peak normalization.
+ */
+export async function renderTransformedAudio(
+  sourceBuffer: AudioBuffer,
+  settings: EffectSettings,
+  exportOptions: ExportOptions = DEFAULT_EXPORT_OPTIONS
+): Promise<{
+  renderedBuffer: AudioBuffer;
+  blob: Blob;
+  mimeType: string;
+  extension: string;
+}> {
+  const { renderedBuffer } = await renderTransformedWav(sourceBuffer, settings);
+  const targetSampleRate = resolveExportSampleRate(
+    renderedBuffer.sampleRate,
+    exportOptions.sampleRate
+  );
+  const targetChannels = resolveExportChannels(exportOptions.channels);
+
+  const prepared = prepareAudioForExport(renderedBuffer, {
+    targetChannels,
+    targetSampleRate,
+    normalize: exportOptions.normalize,
+  });
+
+  const meta = getExportFormatMeta(exportOptions.formatId);
+  const encodedBytes = encodeAudioToFormat(prepared, exportOptions.formatId);
+  const blob = new Blob([encodedBytes.buffer as ArrayBuffer], {
+    type: meta.mimeType,
+  });
+
+  return {
+    renderedBuffer,
+    blob,
+    mimeType: meta.mimeType,
+    extension: meta.extension,
+  };
+}
+
+/**
+ * Encodes an unmodified (dry) source AudioBuffer into the selected export format.
+ */
+export function encodeOriginalAudio(
+  sourceBuffer: AudioBuffer,
+  exportOptions: ExportOptions = DEFAULT_EXPORT_OPTIONS
+): { blob: Blob; mimeType: string; extension: string } {
+  const targetSampleRate = resolveExportSampleRate(
+    sourceBuffer.sampleRate,
+    exportOptions.sampleRate
+  );
+  const targetChannels = resolveExportChannels(exportOptions.channels);
+
+  const prepared = prepareAudioForExport(sourceBuffer, {
+    targetChannels,
+    targetSampleRate,
+    normalize: exportOptions.normalize,
+  });
+
+  const meta = getExportFormatMeta(exportOptions.formatId);
+  const encodedBytes = encodeAudioToFormat(prepared, exportOptions.formatId);
+  const blob = new Blob([encodedBytes.buffer as ArrayBuffer], {
+    type: meta.mimeType,
+  });
+
+  return {
+    blob,
+    mimeType: meta.mimeType,
+    extension: meta.extension,
+  };
 }

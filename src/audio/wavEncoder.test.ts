@@ -56,3 +56,28 @@ test('encodeWav clamps out-of-range float samples cleanly', () => {
   assert.equal(view.getInt16(44, true), 32767);
   assert.equal(view.getInt16(46, true), -32768);
 });
+
+test('encodeWav supports 24-bit PCM and 32-bit IEEE Float WAV formats', () => {
+  const ch = new Float32Array([0.5, -0.5]);
+
+  const wav24 = encodeWav(
+    { sampleRate: 48000, numberOfChannels: 1, length: 2, getChannelData: () => ch },
+    'pcm24'
+  );
+  assert.equal(wav24.byteLength, 44 + 6);
+  const view24 = new DataView(wav24.buffer);
+  assert.equal(view24.getUint16(20, true), 1); // PCM
+  assert.equal(view24.getUint16(34, true), 24);
+  assert.equal(view24.getUint32(40, true), 6);
+
+  const wav32 = encodeWav(
+    { sampleRate: 48000, numberOfChannels: 1, length: 2, getChannelData: () => ch },
+    'float32'
+  );
+  assert.equal(wav32.byteLength, 44 + 8);
+  const view32 = new DataView(wav32.buffer);
+  assert.equal(view32.getUint16(20, true), 3); // IEEE Float
+  assert.equal(view32.getUint16(34, true), 32);
+  assert.ok(Math.abs(view32.getFloat32(44, true) - 0.5) < 1e-6);
+  assert.ok(Math.abs(view32.getFloat32(48, true) + 0.5) < 1e-6);
+});
