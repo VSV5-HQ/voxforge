@@ -35,10 +35,11 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  buildFirestoreErrorInfo,
   db,
   googleProvider,
   handleFirestoreError,
-  isFirebaseConfigured,
+  isFirebaseReady,
   OperationType,
 } from '../firebase';
 import {
@@ -85,7 +86,10 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-function parseCreatedAt(value: unknown, fallbackCreationTime?: string): Date | null {
+function parseCreatedAt(
+  value: unknown,
+  fallbackCreationTime?: string
+): Date | null {
   if (value instanceof Timestamp) {
     return value.toDate();
   }
@@ -106,10 +110,24 @@ function parseCreatedAt(value: unknown, fallbackCreationTime?: string): Date | n
   return null;
 }
 
+function buildFallbackProfile(firebaseUser: User): UserProfile {
+  return {
+    uid: firebaseUser.uid,
+    fullName:
+      firebaseUser.displayName ||
+      firebaseUser.email?.split('@')[0] ||
+      'VoxForging User',
+    email: firebaseUser.email || '',
+    createdAt: parseCreatedAt(null, firebaseUser.metadata.creationTime),
+  };
+}
+
 async function ensureUserProfileDoc(
   firebaseUser: User,
   overrideName?: string
 ): Promise<void> {
+  if (!db) return;
+
   const profilePath = `users/${firebaseUser.uid}`;
   const ref = doc(db, 'users', firebaseUser.uid);
 
@@ -144,10 +162,24 @@ async function ensureUserProfileDoc(
   }
 }
 
+async function syncUserProfileSafe(
+  firebaseUser: User,
+  overrideName?: string
+): Promise<void> {
+  try {
+    await ensureUserProfileDoc(firebaseUser, overrideName);
+  } catch (err) {
+    // Log structured Firestore error telemetry without blocking auth sign-in or
+    // leaking raw JSON payloads into user-facing auth banners.
+    console.warn('Profile document sync deferred:', err);
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authRevision, setAuthRevision] = useState(0);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const hadAuthenticatedUserRef = useRef(false);
@@ -158,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseReady || !auth) {
       setAuthReady(true);
       return;
     }
@@ -186,7 +218,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!authReady || !user || !isFirebaseConfigured) {
+    if (!authReady || !user || !isFirebaseReady || !db) {
       return;
     }
 
@@ -205,30 +237,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 ? data.fullName
                 : user.displayName || 'VoxForging User',
             email:
-              typeof data.email === 'string'
-                ? data.email
-                : user.email || '',
+              typeof data.email === 'string' ? data.email : user.email || '',
             createdAt: parseCreatedAt(
               data.createdAt,
               user.metadata.creationTime
             ),
           });
         } else {
-          setProfile({
-            uid: user.uid,
-            fullName: user.displayName || 'VoxForging User',
-            email: user.email || '',
-            createdAt: parseCreatedAt(null, user.metadata.creationTime),
-          });
+          setProfile(buildFallbackProfile(user));
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, profilePath);
+        const info = buildFirestoreErrorInfo(
+          error,
+          OperationType.GET,
+          profilePath
+        );
+        console.error('Firestore Error: ', JSON.stringify(info));
+        // Fall back to Auth identity details so the dashboard never crashes
+        // while Firestore rules or connectivity settle.
+        setProfile(buildFallbackProfile(user));
       }
     );
 
     return () => unsubscribe();
-  }, [authReady, user]);
+  }, [authReady, user, authRevision]);
 
   const loginWithEmail = useCallback(
     async ({
@@ -240,7 +273,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       password: string;
       rememberMe: boolean;
     }) => {
-      if (!isFirebaseConfigured) {
+      if (!isFirebaseReady || !auth) {
         throw new Error('Firebase configuration is missing.');
       }
       const cleanEmail = sanitizeEmail(email);
@@ -249,9 +282,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           auth,
           rememberMe ? browserLocalPersistence : browserSessionPersistence
         );
-        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        const cred = await signInWithEmailAndPassword(
+          auth,
+          cleanEmail,
+          password
+        );
         setSessionNotice(null);
-        await ensureUserProfileDoc(cred.user);
+        await syncUserProfileSafe(cred.user);
       } catch (err) {
         throw new Error(mapFirebaseAuthError(err));
       }
@@ -269,7 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email: string;
       password: string;
     }): Promise<RegisterResult> => {
-      if (!isFirebaseConfigured) {
+      if (!isFirebaseReady || !auth) {
         throw new Error('Firebase configuration is missing.');
       }
       const cleanName = sanitizeFullName(fullName);
@@ -289,7 +326,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Non-fatal; Firestore profile stores canonical fullName
       }
 
-      await ensureUserProfileDoc(cred.user, cleanName);
+      await syncUserProfileSafe(cred.user, cleanName);
 
       let verificationSent = false;
       try {
@@ -306,21 +343,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const loginWithGoogle = useCallback(async () => {
-    if (!isFirebaseConfigured) {
-      throw new Error('Google Sign-In is unavailable until Firebase is configured.');
+    if (!isFirebaseReady || !auth || !googleProvider) {
+      throw new Error(
+        'Google Sign-In is unavailable until Firebase is configured.'
+      );
     }
     try {
       await setPersistence(auth, browserLocalPersistence);
       const cred = await signInWithPopup(auth, googleProvider);
       setSessionNotice(null);
-      await ensureUserProfileDoc(cred.user);
+      await syncUserProfileSafe(cred.user);
     } catch (err) {
       throw new Error(mapFirebaseAuthError(err));
     }
   }, []);
 
   const resetPassword = useCallback(async (email: string) => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseReady || !auth) {
       throw new Error('Firebase configuration is missing.');
     }
     try {
@@ -333,11 +372,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     explicitLogoutRef.current = true;
     setSessionNotice(null);
+    if (!auth) return;
     await signOut(auth);
   }, []);
 
   const resendVerificationEmail = useCallback(async () => {
-    if (!auth.currentUser) {
+    if (!auth?.currentUser) {
       throw new Error('No active user session found.');
     }
     try {
@@ -348,13 +388,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshAuthUser = useCallback(async () => {
-    if (!auth.currentUser) {
+    if (!auth?.currentUser) {
       return false;
     }
     try {
       await reload(auth.currentUser);
       await getIdToken(auth.currentUser, true);
-      setUser({ ...auth.currentUser } as User);
+      // Preserve the genuine Firebase User class instance instead of shallow-cloning.
+      setUser(auth.currentUser);
+      setAuthRevision((v) => v + 1);
       return auth.currentUser.emailVerified;
     } catch (err) {
       throw new Error(mapFirebaseAuthError(err));
@@ -362,7 +404,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateFullName = useCallback(async (nextName: string) => {
-    if (!auth.currentUser) {
+    if (!auth?.currentUser) {
       throw new Error('You must be signed in to update your profile.');
     }
     const cleanName = sanitizeFullName(nextName);
@@ -370,20 +412,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error('Full name must be at least 2 characters.');
     }
 
-    const profilePath = `users/${auth.currentUser.uid}`;
     try {
       await updateProfile(auth.currentUser, { displayName: cleanName });
     } catch {
       // Continue syncing Firestore document
     }
 
-    try {
-      await updateDoc(doc(db, 'users', auth.currentUser.uid), {
-        fullName: cleanName,
-      });
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, profilePath);
+    if (db) {
+      const profilePath = `users/${auth.currentUser.uid}`;
+      try {
+        await ensureUserProfileDoc(auth.currentUser, cleanName);
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), {
+          fullName: cleanName,
+        });
+      } catch (err) {
+        const info = buildFirestoreErrorInfo(
+          err,
+          OperationType.UPDATE,
+          profilePath
+        );
+        console.error('Firestore Error: ', JSON.stringify(info));
+        throw new Error(
+          'Could not save your profile name right now. Please try again.'
+        );
+      }
     }
+
+    setUser(auth.currentUser);
+    setAuthRevision((v) => v + 1);
   }, []);
 
   const value = useMemo<AuthContextValue>(
@@ -391,7 +447,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       authReady,
-      isConfigured: isFirebaseConfigured,
+      isConfigured: isFirebaseReady,
       sessionNotice,
       clearSessionNotice,
       loginWithEmail,
@@ -403,10 +459,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshAuthUser,
       updateFullName,
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       user,
       profile,
       authReady,
+      authRevision,
       sessionNotice,
       clearSessionNotice,
       loginWithEmail,

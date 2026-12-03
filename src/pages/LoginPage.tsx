@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -56,6 +56,15 @@ export function LoginPage({
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetSuccess, setResetSuccess] = useState<string | null>(null);
   const [resetSubmitting, setResetSubmitting] = useState(false);
+  const redirectTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (authReady && user && !submitting && !googleSubmitting) {
@@ -81,7 +90,7 @@ export function LoginPage({
       const msg = 'Login successful. Redirecting to your dashboard...';
       setSuccessMessage(msg);
       onAuthSuccess?.('Welcome back! You are now signed in to VoxForging.');
-      setTimeout(() => {
+      redirectTimerRef.current = window.setTimeout(() => {
         onNavigate('/dashboard');
       }, 350);
     } catch (err) {
@@ -102,7 +111,7 @@ export function LoginPage({
       await loginWithGoogle();
       setSuccessMessage('Signed in with Google. Redirecting...');
       onAuthSuccess?.('Signed in with Google successfully.');
-      setTimeout(() => {
+      redirectTimerRef.current = window.setTimeout(() => {
         onNavigate('/dashboard');
       }, 250);
     } catch (err) {
@@ -177,6 +186,19 @@ export function LoginPage({
                 >
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                   <span>{successMessage}</span>
+                </div>
+              )}
+
+              {!isConfigured && (
+                <div
+                  role="alert"
+                  className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <span>
+                    Authentication service is currently unavailable because
+                    Firebase client configuration is missing or incomplete.
+                  </span>
                 </div>
               )}
 
@@ -332,7 +354,7 @@ export function LoginPage({
 
                 <button
                   type="submit"
-                  disabled={submitting || googleSubmitting}
+                  disabled={!isConfigured || submitting || googleSubmitting}
                   className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 disabled:cursor-not-allowed min-h-[44px] cursor-pointer"
                 >
                   {submitting && (
@@ -466,7 +488,7 @@ export function LoginPage({
 
                 <button
                   type="submit"
-                  disabled={resetSubmitting}
+                  disabled={!isConfigured || resetSubmitting}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60 min-h-[44px] cursor-pointer"
                 >
                   {resetSubmitting && (

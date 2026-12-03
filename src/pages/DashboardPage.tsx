@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AudioWaveform,
@@ -55,15 +55,20 @@ export function DashboardPage({
   const [refreshingStatus, setRefreshingStatus] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const didLogoutRef = useRef(false);
 
   useEffect(() => {
-    if (authReady && !user) {
+    if (user) {
+      didLogoutRef.current = false;
+      return;
+    }
+    if (authReady && !user && !loggingOut && !didLogoutRef.current) {
       onUnauthenticatedRedirect(
         'Please sign in to access your VoxForging account dashboard.'
       );
       onNavigate('/login');
     }
-  }, [authReady, user, onNavigate, onUnauthenticatedRedirect]);
+  }, [authReady, user, loggingOut, onNavigate, onUnauthenticatedRedirect]);
 
   useEffect(() => {
     const resolvedName = profile?.fullName || user?.displayName || '';
@@ -219,11 +224,17 @@ export function DashboardPage({
   };
 
   const handleLogout = async () => {
+    didLogoutRef.current = true;
     setLoggingOut(true);
     try {
       await logout();
       onClearFlash();
       onNavigate('/');
+    } catch (err) {
+      didLogoutRef.current = false;
+      setActionError(
+        err instanceof Error ? err.message : 'Could not sign out right now.'
+      );
     } finally {
       setLoggingOut(false);
     }

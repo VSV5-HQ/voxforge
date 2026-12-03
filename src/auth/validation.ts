@@ -228,8 +228,13 @@ export function mapFirebaseAuthError(error: unknown): string {
       return 'An account already exists with this email using a different sign-in method.';
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method).';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not authorized in Firebase Console -> Authentication -> Settings -> Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? ` (${window.location.hostname})`
+          : '';
+      return `This domain${host} is not authorized in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    }
     default:
       if (error instanceof Error && error.message) {
         return error.message;

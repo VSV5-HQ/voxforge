@@ -86,5 +86,9 @@ describe('Auth validation helpers', () => {
       mapFirebaseAuthError({ code: 'auth/invalid-credential' }),
       /Incorrect email or password/i
     );
+    assert.match(
+      mapFirebaseAuthError({ code: 'auth/unauthorized-domain' }),
+      /Authorized domains/i
+    );
   });
 });
