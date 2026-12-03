@@ -21,58 +21,58 @@ export const ROUTES: Record<RoutePath, RouteMeta> = {
   '/': {
     path: '/',
     label: 'Home',
-    title: 'VoxNexa – Online Voice Changer & Audio Studio',
+    title: 'VoxForging – Online Voice Changer & Audio Studio',
     description:
-      'Transform your voice with VoxNexa. Explore creative voice effects, pitch shifting, audio processing and instant WAV exports with our free browser-based audio studio.',
+      'Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio.',
   },
   '/how-it-works': {
     path: '/how-it-works',
     label: 'How It Works',
-    title: 'How It Works – VoxNexa Online Voice Changer',
+    title: 'How It Works – VoxForging Online Voice Changer',
     description:
-      'Learn how VoxNexa transforms audio locally in your browser using the Web Audio API, WSOLA pitch shifting, real-time effects, and instant WAV export.',
+      'Learn how VoxForging transforms audio locally in your browser using the Web Audio API, WSOLA pitch shifting, 32 voice presets, and instant WAV export.',
   },
   '/privacy-policy': {
     path: '/privacy-policy',
     label: 'Privacy Policy',
-    title: 'Privacy Policy – VoxNexa Local Audio Studio',
+    title: 'Privacy Policy – VoxForging Local Audio Studio',
     description:
-      'VoxNexa processes all microphone recordings and audio files locally inside your browser. Zero audio uploads and secure account profile protection.',
+      'VoxForging processes all microphone recordings and audio files locally inside your browser. Zero audio uploads and secure account profile protection.',
   },
   '/terms-of-service': {
     path: '/terms-of-service',
     label: 'Terms of Service',
-    title: 'Terms of Service – VoxNexa Online Voice Changer',
+    title: 'Terms of Service – VoxForging Online Voice Changer',
     description:
-      'Read the VoxNexa Terms of Service covering acceptable use, intellectual property, browser audio processing, and user account terms.',
+      'Read the VoxForging Terms of Service covering acceptable use, intellectual property, browser audio processing, and user account terms.',
   },
   '/contact': {
     path: '/contact',
     label: 'Contact Us',
-    title: 'Contact Us – VoxNexa Audio Support',
+    title: 'Contact Us – VoxForging Audio Support',
     description:
-      'Have questions, feedback, or feature requests for VoxNexa? Reach out to our team through the online contact form or direct support email.',
+      'Have questions, feedback, or feature requests for VoxForging? Reach out through the online contact form or support email.',
   },
   '/login': {
     path: '/login',
     label: 'Login',
-    title: 'Login – VoxNexa Account',
+    title: 'Login – VoxForging Account',
     description:
-      'Sign in to your VoxNexa account to access your personalized creator dashboard while keeping audio processing local to your browser.',
+      'Sign in to your VoxForging account to access your personalized creator dashboard while keeping audio processing local to your browser.',
   },
   '/register': {
     path: '/register',
     label: 'Create Account',
-    title: 'Create Account – VoxNexa',
+    title: 'Create Account – VoxForging',
     description:
-      'Create a free VoxNexa account to manage your profile and access your personalized audio studio dashboard.',
+      'Create a free VoxForging account to manage your profile and access your personalized audio studio dashboard.',
   },
   '/dashboard': {
     path: '/dashboard',
     label: 'Dashboard',
-    title: 'Account Dashboard – VoxNexa',
+    title: 'Account Dashboard – VoxForging',
     description:
-      'Manage your VoxNexa account details, verify your email, and jump directly back into the Web Audio Voice Studio.',
+      'Manage your VoxForging account details, verify your email, and jump directly back into the Web Audio Voice Studio.',
   },
 };
 

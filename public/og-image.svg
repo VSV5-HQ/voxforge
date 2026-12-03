@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="og-bg" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#090F1E" />
+      <stop offset="55%" stop-color="#0F172A" />
+      <stop offset="100%" stop-color="#172554" />
+    </linearGradient>
+    <linearGradient id="og-mark" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#3B82F6" />
+    </linearGradient>
+    <linearGradient id="og-wave" x1="120" y1="470" x2="1080" y2="470" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8" stop-opacity="0.2" />
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.2" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#og-bg)" />
+  <g transform="translate(96, 128)">
+    <rect width="104" height="104" rx="24" fill="url(#og-mark)" />
+    <rect x="22" y="28" width="8" height="32" rx="4" fill="#FFFFFF" opacity="0.88" />
+    <rect x="35" y="34" width="8" height="38" rx="4" fill="#FFFFFF" opacity="0.95" />
+    <rect x="48" y="22" width="8" height="60" rx="4" fill="#FFFFFF" />
+    <rect x="61" y="34" width="8" height="38" rx="4" fill="#FFFFFF" opacity="0.95" />
+    <rect x="74" y="28" width="8" height="32" rx="4" fill="#FFFFFF" opacity="0.88" />
+    <text x="132" y="68" fill="#FFFFFF" font-family="Outfit, system-ui, -apple-system, sans-serif" font-size="60" font-weight="700" letter-spacing="-1.5">
+      VoxForging
+    </text>
+  </g>
+  <text x="96" y="310" fill="#F8FAFC" font-family="Outfit, system-ui, -apple-system, sans-serif" font-size="52" font-weight="700" letter-spacing="-1">
+    Forge Your Voice. Shape Your Sound.
+  </text>
+  <text x="96" y="370" fill="#CBD5E1" font-family="Plus Jakarta Sans, system-ui, -apple-system, sans-serif" font-size="26" font-weight="400">
+    Online Voice Changer &amp; Audio Studio · 32 Local Web Audio Effects · WAV Export
+  </text>
+  <!-- Acoustic waveform accent strip -->
+  <g transform="translate(96, 445)">
+    <rect x="0" y="34" width="12" height="28" rx="6" fill="url(#og-wave)" />
+    <rect x="28" y="22" width="12" height="52" rx="6" fill="url(#og-wave)" />
+    <rect x="56" y="10" width="12" height="76" rx="6" fill="url(#og-wave)" />
+    <rect x="84" y="26" width="12" height="44" rx="6" fill="url(#og-wave)" />
+    <rect x="112" y="14" width="12" height="68" rx="6" fill="url(#og-wave)" />
+    <rect x="140" y="4" width="12" height="88" rx="6" fill="url(#og-wave)" />
+    <rect x="168" y="20" width="12" height="56" rx="6" fill="url(#og-wave)" />
+    <rect x="196" y="30" width="12" height="36" rx="6" fill="url(#og-wave)" />
+    <rect x="224" y="12" width="12" height="72" rx="6" fill="url(#og-wave)" />
+    <rect x="252" y="0" width="12" height="96" rx="6" fill="url(#og-wave)" />
+    <rect x="280" y="16" width="12" height="64" rx="6" fill="url(#og-wave)" />
+    <rect x="308" y="26" width="12" height="44" rx="6" fill="url(#og-wave)" />
+    <rect x="336" y="8" width="12" height="80" rx="6" fill="url(#og-wave)" />
+    <rect x="364" y="22" width="12" height="52" rx="6" fill="url(#og-wave)" />
+    <rect x="392" y="32" width="12" height="32" rx="6" fill="url(#og-wave)" />
+  </g>
+</svg>

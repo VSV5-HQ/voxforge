@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { LayoutDashboard, LogOut, Menu, User as UserIcon, X } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { NAV_ITEMS, RoutePath } from '../seo/routes';
+import { BrandLogo } from './BrandLogo';
 
 interface NavbarProps {
   currentPath: RoutePath;
@@ -41,23 +42,9 @@ export function Navbar({ currentPath, onNavigate, onPrimaryAction }: NavbarProps
         <a
           href="/"
           onClick={(e) => handleLinkClick(e, '/')}
-          className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 rounded"
+          className="inline-flex items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 rounded"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-700 to-blue-600 text-white shadow-xs">
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-4 w-4"
-              aria-hidden="true"
-            >
-              <rect x="3" y="9" width="2.4" height="6" rx="1.2" fill="currentColor" opacity="0.85" />
-              <rect x="7.5" y="5" width="2.4" height="14" rx="1.2" fill="currentColor" />
-              <rect x="12" y="3" width="2.4" height="18" rx="1.2" fill="currentColor" />
-              <rect x="16.5" y="6.5" width="2.4" height="11" rx="1.2" fill="currentColor" />
-              <rect x="21" y="9.5" width="2.4" height="5" rx="1.2" fill="currentColor" opacity="0.85" />
-            </svg>
-          </span>
-          <span>VoxNexa</span>
+          <BrandLogo size="md" />
         </a>
 
         {/* Zone 2: Concise single-line navigation links */}

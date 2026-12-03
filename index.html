@@ -8,26 +8,28 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>VoxNexa – Online Voice Changer & Audio Studio</title>
+    <title>VoxForging – Online Voice Changer & Audio Studio</title>
     <meta
       name="description"
-      content="Transform your voice with VoxNexa. Explore creative voice effects, pitch shifting, audio processing and instant WAV exports with our free browser-based audio studio."
+      content="Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio."
     />
     <link rel="canonical" href="https://voxforge-6an.pages.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="VoxNexa" />
+    <meta property="og:site_name" content="VoxForging" />
     <meta property="og:url" content="https://voxforge-6an.pages.dev/" />
-    <meta property="og:title" content="VoxNexa – Online Voice Changer & Audio Studio" />
+    <meta property="og:title" content="VoxForging – Online Voice Changer & Audio Studio" />
     <meta
       property="og:description"
-      content="Transform your voice with VoxNexa. Explore creative voice effects, pitch shifting, audio processing and instant WAV exports with our free browser-based audio studio."
+      content="Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio."
     />
+    <meta property="og:image" content="https://voxforge-6an.pages.dev/og-image.svg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="VoxNexa – Online Voice Changer & Audio Studio" />
+    <meta name="twitter:title" content="VoxForging – Online Voice Changer & Audio Studio" />
     <meta
       name="twitter:description"
-      content="Transform your voice with VoxNexa. Explore creative voice effects, pitch shifting, audio processing and instant WAV exports with our free browser-based audio studio."
+      content="Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio."
     />
+    <meta name="twitter:image" content="https://voxforge-6an.pages.dev/og-image.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -37,18 +39,42 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "VoxNexa",
-        "alternateName": "VoxNexa Audio Studio",
-        "url": "https://voxforge-6an.pages.dev/",
-        "applicationCategory": "MultimediaApplication",
-        "operatingSystem": "All",
-        "description": "Transform your voice with VoxNexa. Explore creative voice effects, pitch shifting, audio processing and instant WAV exports with our free browser-based audio studio.",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "USD"
-        }
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://voxforge-6an.pages.dev/#organization",
+            "name": "VoxForging",
+            "url": "https://voxforge-6an.pages.dev/",
+            "logo": "https://voxforge-6an.pages.dev/favicon.svg"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://voxforge-6an.pages.dev/#website",
+            "name": "VoxForging",
+            "url": "https://voxforge-6an.pages.dev/",
+            "publisher": {
+              "@id": "https://voxforge-6an.pages.dev/#organization"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://voxforge-6an.pages.dev/#app",
+            "name": "VoxForging",
+            "alternateName": "VoxForging Audio Studio",
+            "url": "https://voxforge-6an.pages.dev/",
+            "applicationCategory": "MultimediaApplication",
+            "operatingSystem": "All",
+            "description": "Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio.",
+            "publisher": {
+              "@id": "https://voxforge-6an.pages.dev/#organization"
+            },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
       }
     </script>
   </head>
