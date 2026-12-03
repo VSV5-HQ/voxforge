@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { normalizePath, ROUTES, SITE_URL } from './routes';
+import {
+  normalizePath,
+  PUBLIC_SITEMAP_ROUTES,
+  ROUTES,
+  SITE_URL,
+} from './routes';
 
 describe('VoxForging SEO metadata and structured data', () => {
   it('defines exact homepage title, description, and Open Graph tagline', () => {
@@ -30,7 +35,9 @@ describe('VoxForging SEO metadata and structured data', () => {
       (html.match(pattern) ?? []).length;
 
     assert.equal(
-      countOccurrences(/<title>VoxForging – Online Voice Changer & Audio Studio<\/title>/g),
+      countOccurrences(
+        /<title>VoxForging – Online Voice Changer & Audio Studio<\/title>/g
+      ),
       1
     );
     assert.equal(countOccurrences(/name="description"/g), 1);
@@ -73,10 +80,11 @@ describe('VoxForging SEO metadata and structured data', () => {
     assert.equal(jsonLd['@context'], 'https://schema.org');
 
     const types = jsonLd['@graph'].map((node) => node['@type']);
-    assert.deepEqual(
-      types.sort(),
-      ['Organization', 'SoftwareApplication', 'WebSite']
-    );
+    assert.deepEqual(types.sort(), [
+      'Organization',
+      'SoftwareApplication',
+      'WebSite',
+    ]);
 
     for (const node of jsonLd['@graph']) {
       assert.equal(node.name, 'VoxForging');
@@ -91,5 +99,54 @@ describe('VoxForging SEO metadata and structured data', () => {
       String(softwareApp.description),
       /browser-based audio workbench and voice changer/i
     );
+  });
+
+  it('maintains valid public sitemap.xml, robots.txt, and Cloudflare _headers without private routes', () => {
+    const sitemapRaw = readFileSync(
+      resolve(process.cwd(), 'public/sitemap.xml'),
+      'utf-8'
+    );
+    assert.ok(
+      sitemapRaw.startsWith('<?xml version="1.0" encoding="UTF-8"?>'),
+      'sitemap.xml must start with UTF-8 XML declaration without BOM'
+    );
+    assert.ok(
+      sitemapRaw.includes('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
+    );
+
+    const locs = Array.from(
+      sitemapRaw.matchAll(/<loc>(https:\/\/[^<]+)<\/loc>/g),
+      (m) => m[1]
+    );
+    const expectedLocs = PUBLIC_SITEMAP_ROUTES.map((p) => `${SITE_URL}${p}`);
+    assert.deepEqual(locs, expectedLocs);
+    assert.equal(new Set(locs).size, locs.length);
+
+    for (const privatePath of ['/login', '/register', '/dashboard']) {
+      assert.equal(
+        sitemapRaw.includes(privatePath),
+        false,
+        `Private route ${privatePath} must not appear in sitemap.xml`
+      );
+    }
+
+    const robotsRaw = readFileSync(
+      resolve(process.cwd(), 'public/robots.txt'),
+      'utf-8'
+    );
+    assert.match(robotsRaw, /^User-agent:\s*\*/m);
+    assert.match(robotsRaw, /^Allow:\s*\//m);
+    assert.ok(
+      robotsRaw.includes('Sitemap: https://voxforge-6an.pages.dev/sitemap.xml')
+    );
+
+    const headersRaw = readFileSync(
+      resolve(process.cwd(), 'public/_headers'),
+      'utf-8'
+    );
+    assert.ok(headersRaw.includes('/sitemap.xml'));
+    assert.ok(headersRaw.includes('Content-Type: application/xml; charset=utf-8'));
+    assert.ok(headersRaw.includes('/dashboard'));
+    assert.ok(headersRaw.includes('X-Robots-Tag: noindex, nofollow'));
   });
 });

@@ -86,6 +86,20 @@ export const NAV_ITEMS: RouteMeta[] = [
   ROUTES['/contact'],
 ];
 
+export const PUBLIC_SITEMAP_ROUTES: RoutePath[] = [
+  '/',
+  '/how-it-works',
+  '/privacy-policy',
+  '/terms-of-service',
+  '/contact',
+];
+
+const PRIVATE_ROUTES: ReadonlySet<RoutePath> = new Set([
+  '/login',
+  '/register',
+  '/dashboard',
+]);
+
 export function normalizePath(pathname: string): RoutePath {
   const cleaned = pathname.replace(/\/+$/, '') || '/';
   if (cleaned === '/create-account' || cleaned === '/signup') {
@@ -123,4 +137,16 @@ export function applyPageSeo(path: RoutePath): void {
     document.head.appendChild(canonical);
   }
   canonical.href = canonicalUrl;
+
+  const existingRobots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+  if (PRIVATE_ROUTES.has(meta.path)) {
+    const robotsEl = existingRobots ?? document.createElement('meta');
+    robotsEl.name = 'robots';
+    robotsEl.content = 'noindex, nofollow';
+    if (!existingRobots) {
+      document.head.appendChild(robotsEl);
+    }
+  } else if (existingRobots) {
+    existingRobots.remove();
+  }
 }
