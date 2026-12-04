@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Mail, Send } from 'lucide-react';
+import { Breadcrumbs } from '../components/Breadcrumbs';
+import { RoutePath } from '../seo/routes';
 
 interface FormErrors {
   name?: string;
@@ -7,7 +9,11 @@ interface FormErrors {
   message?: string;
 }
 
-export function ContactPage() {
+interface ContactPageProps {
+  onNavigate: (path: RoutePath) => void;
+}
+
+export function ContactPage({ onNavigate }: ContactPageProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState('General Feedback');
@@ -52,7 +58,9 @@ export function ContactPage() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 sm:py-16">
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+      <Breadcrumbs currentLabel="Contact Us" onNavigate={onNavigate} />
+
       <header className="border-b border-slate-200 pb-8">
         <p className="text-sm font-medium text-blue-700">
           Support & Feedback
@@ -233,8 +241,20 @@ export function ContactPage() {
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
               If your microphone does not appear in the browser, check site
-              microphone permissions in your address bar or try uploading a WAV
-              or MP3 file directly into the studio workbench.
+              microphone permissions in your address bar or upload an MP3, WAV,
+              OGG, or M4A file directly into the studio workbench. You can also
+              check the{' '}
+              <a
+                href="/how-it-works"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/how-it-works');
+                }}
+                className="font-semibold text-blue-700 hover:underline underline-offset-4"
+              >
+                How It Works guide
+              </a>{' '}
+              for step-by-step instructions.
             </p>
           </div>
         </aside>

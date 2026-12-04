@@ -31,8 +31,9 @@ export function Footer({ onNavigate }: FooterProps) {
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
               Browser-native online voice changer &amp; audio studio powered by
-              the Web Audio API. Record, transform, preview, and export WAV
-              files without uploading audio to external servers.
+              the Web Audio API. Record, transform, preview, and export WAV,
+              MP3, FLAC, or AIFF files without uploading audio to external
+              servers.
             </p>
           </div>
 
@@ -55,7 +56,7 @@ export function Footer({ onNavigate }: FooterProps) {
 
         <div className="mt-8 flex flex-col gap-2 border-t border-slate-100 pt-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} VoxForging. All rights reserved.</p>
-          <p>Web Audio API · 16-bit PCM WAV Export · 100% Client-Side</p>
+          <p>Web Audio API · Local WAV/MP3/FLAC/AIFF Export · 100% Client-Side</p>
         </div>
       </div>
     </footer>

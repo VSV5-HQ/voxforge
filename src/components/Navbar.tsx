@@ -50,7 +50,7 @@ export function Navbar({ currentPath, onNavigate, onPrimaryAction }: NavbarProps
         {/* Zone 2: Concise single-line navigation links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:flex items-center gap-5 text-sm font-medium"
+          className="hidden lg:flex items-center gap-4 xl:gap-5 text-sm font-medium"
         >
           {NAV_ITEMS.map((item) => {
             const isActive = currentPath === item.path;

@@ -1,5 +1,8 @@
+import { buildRouteJsonLd } from './structuredData';
+
 export type RoutePath =
   | '/'
+  | '/about'
   | '/how-it-works'
   | '/privacy-policy'
   | '/terms-of-service'
@@ -24,36 +27,43 @@ export const ROUTES: Record<RoutePath, RouteMeta> = {
     label: 'Home',
     title: 'VoxForging – Online Voice Changer & Audio Studio',
     description:
-      'Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio.',
+      'Free online voice changer and browser-based audio editor. Apply 32 voice effects, shift pitch (-12 to +12 st), adjust speed, batch process, and export WAV or MP3 locally.',
     ogDescription: 'Forge Your Voice. Shape Your Sound.',
+  },
+  '/about': {
+    path: '/about',
+    label: 'About',
+    title: 'About VoxForging – Browser-Based Audio Studio',
+    description:
+      'Learn about VoxForging, our privacy-first Web Audio API mission, who uses the online voice changer, and how local browser processing protects your recordings.',
   },
   '/how-it-works': {
     path: '/how-it-works',
     label: 'How It Works',
-    title: 'How It Works – VoxForging Online Voice Changer',
+    title: 'How It Works – VoxForging Online Voice Changer Guide',
     description:
-      'Learn how VoxForging transforms audio locally in your browser using the Web Audio API, WSOLA pitch shifting, 32 voice presets, and instant WAV export.',
+      'Step-by-step guide to importing MP3/WAV/OGG/M4A clips, recording your microphone, customizing 32 voice effects, shifting pitch and speed, A/B comparing, and exporting locally.',
   },
   '/privacy-policy': {
     path: '/privacy-policy',
     label: 'Privacy Policy',
-    title: 'Privacy Policy – VoxForging Local Audio Studio',
+    title: 'Privacy Policy – VoxForging Online Voice Changer',
     description:
-      'VoxForging processes all microphone recordings and audio files locally inside your browser. Zero audio uploads and secure account profile protection.',
+      'VoxForging processes all microphone recordings and audio files locally inside your browser. Zero audio uploads, transparent cookie disclosures, and private optional profiles.',
   },
   '/terms-of-service': {
     path: '/terms-of-service',
     label: 'Terms of Service',
     title: 'Terms of Service – VoxForging Online Voice Changer',
     description:
-      'Read the VoxForging Terms of Service covering acceptable use, intellectual property, browser audio processing, and user account terms.',
+      'Read the VoxForging Terms of Service covering permitted creative use, prohibited impersonation, content ownership, and browser audio processing terms.',
   },
   '/contact': {
     path: '/contact',
     label: 'Contact Us',
     title: 'Contact Us – VoxForging Audio Support',
     description:
-      'Have questions, feedback, or feature requests for VoxForging? Reach out through the online contact form or support email.',
+      'Have questions, voice effect suggestions, or browser audio feedback for VoxForging? Reach out via our contact form or direct support email.',
   },
   '/login': {
     path: '/login',
@@ -67,7 +77,7 @@ export const ROUTES: Record<RoutePath, RouteMeta> = {
     label: 'Create Account',
     title: 'Create Account – VoxForging',
     description:
-      'Create a free VoxForging account to manage your profile and access your personalized audio studio dashboard.',
+      'Create an optional free VoxForging account to manage your profile and access your creator dashboard.',
   },
   '/dashboard': {
     path: '/dashboard',
@@ -80,6 +90,7 @@ export const ROUTES: Record<RoutePath, RouteMeta> = {
 
 export const NAV_ITEMS: RouteMeta[] = [
   ROUTES['/'],
+  ROUTES['/about'],
   ROUTES['/how-it-works'],
   ROUTES['/privacy-policy'],
   ROUTES['/terms-of-service'],
@@ -88,13 +99,14 @@ export const NAV_ITEMS: RouteMeta[] = [
 
 export const PUBLIC_SITEMAP_ROUTES: RoutePath[] = [
   '/',
+  '/about',
   '/how-it-works',
   '/privacy-policy',
   '/terms-of-service',
   '/contact',
 ];
 
-const PRIVATE_ROUTES: ReadonlySet<RoutePath> = new Set([
+export const PRIVATE_ROUTES: ReadonlySet<RoutePath> = new Set([
   '/login',
   '/register',
   '/dashboard',
@@ -105,11 +117,16 @@ export function normalizePath(pathname: string): RoutePath {
   if (cleaned === '/create-account' || cleaned === '/signup') {
     return '/register';
   }
+  if (cleaned === '/about-us') {
+    return '/about';
+  }
   if (cleaned in ROUTES) {
     return cleaned as RoutePath;
   }
   return '/';
 }
+
+const ROUTE_JSONLD_ID = 'voxforging-route-jsonld';
 
 export function applyPageSeo(path: RoutePath): void {
   const meta = ROUTES[path] ?? ROUTES['/'];
@@ -120,7 +137,7 @@ export function applyPageSeo(path: RoutePath): void {
     if (el) el.content = content;
   };
 
-  const canonicalUrl = `${SITE_URL}${meta.path}`;
+  const canonicalUrl = meta.path === '/' ? `${SITE_URL}/` : `${SITE_URL}${meta.path}`;
   setMeta('meta[name="description"]', meta.description);
   setMeta('meta[property="og:site_name"]', 'VoxForging');
   setMeta('meta[property="og:type"]', 'website');
@@ -148,5 +165,22 @@ export function applyPageSeo(path: RoutePath): void {
     }
   } else if (existingRobots) {
     existingRobots.remove();
+  }
+
+  const routeJsonLd = buildRouteJsonLd(SITE_URL, meta.path, ROUTES, PRIVATE_ROUTES);
+  const existingLd = document.getElementById(ROUTE_JSONLD_ID);
+  if (routeJsonLd) {
+    const scriptEl =
+      existingLd ??
+      (() => {
+        const s = document.createElement('script');
+        s.id = ROUTE_JSONLD_ID;
+        s.type = 'application/ld+json';
+        document.head.appendChild(s);
+        return s;
+      })();
+    scriptEl.textContent = JSON.stringify(routeJsonLd);
+  } else if (existingLd) {
+    existingLd.remove();
   }
 }

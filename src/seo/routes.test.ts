@@ -2,30 +2,71 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
+import { VOXFORGING_FAQS } from './faqData';
 import {
   normalizePath,
+  PRIVATE_ROUTES,
   PUBLIC_SITEMAP_ROUTES,
   ROUTES,
   SITE_URL,
 } from './routes';
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildRouteJsonLd,
+} from './structuredData';
 
 describe('VoxForging SEO metadata and structured data', () => {
-  it('defines exact homepage title, description, and Open Graph tagline', () => {
+  it('defines exact homepage title, description, Open Graph tagline, and About route', () => {
     const home = ROUTES['/'];
     assert.equal(home.title, 'VoxForging – Online Voice Changer & Audio Studio');
-    assert.equal(
-      home.description,
-      'Transform your voice with VoxForging. Explore 32 creative voice effects, pitch shifting, audio processing and WAV exports in a browser-based audio studio.'
-    );
+    assert.match(home.description, /online voice changer/i);
+    assert.match(home.description, /32 voice effects/i);
     assert.equal(home.ogDescription, 'Forge Your Voice. Shape Your Sound.');
     assert.equal(SITE_URL, 'https://voxforge-6an.pages.dev');
+
+    const about = ROUTES['/about'];
+    assert.ok(about);
+    assert.equal(about.path, '/about');
+    assert.match(about.title, /About VoxForging/i);
   });
 
-  it('normalizes legacy signup aliases and unknown routes safely', () => {
+  it('normalizes legacy signup aliases, /about-us, and unknown routes safely', () => {
     assert.equal(normalizePath('/'), '/');
+    assert.equal(normalizePath('/about/'), '/about');
+    assert.equal(normalizePath('/about-us'), '/about');
     assert.equal(normalizePath('/how-it-works/'), '/how-it-works');
     assert.equal(normalizePath('/create-account'), '/register');
     assert.equal(normalizePath('/non-existent'), '/');
+  });
+
+  it('builds valid FAQPage and BreadcrumbList Schema.org payloads without fabricated ratings', () => {
+    assert.equal(VOXFORGING_FAQS.length, 10);
+
+    const faqLd = buildFaqSchema(VOXFORGING_FAQS) as {
+      '@type': string;
+      mainEntity: Array<{ name: string; acceptedAnswer: { text: string } }>;
+    };
+    assert.equal(faqLd['@type'], 'FAQPage');
+    assert.equal(faqLd.mainEntity.length, 10);
+    assert.equal(faqLd.mainEntity[0].name, 'Is VoxForging free?');
+
+    const aboutCrumb = buildBreadcrumbSchema(SITE_URL, ROUTES['/about']) as {
+      '@type': string;
+      itemListElement: Array<{ position: number; name: string; item: string }>;
+    };
+    assert.equal(aboutCrumb['@type'], 'BreadcrumbList');
+    assert.equal(aboutCrumb.itemListElement.length, 2);
+    assert.equal(aboutCrumb.itemListElement[1].name, 'About');
+    assert.equal(
+      aboutCrumb.itemListElement[1].item,
+      'https://voxforge-6an.pages.dev/about'
+    );
+
+    assert.equal(
+      buildRouteJsonLd(SITE_URL, '/dashboard', ROUTES, PRIVATE_ROUTES),
+      null
+    );
   });
 
   it('embeds required Open Graph, verification, canonical, and JSON-LD blocks in index.html without duplicates', () => {
@@ -96,6 +137,7 @@ describe('VoxForging SEO metadata and structured data', () => {
     for (const node of jsonLd['@graph']) {
       assert.equal(node.name, 'VoxForging');
       assert.equal(node.url, 'https://voxforge-6an.pages.dev/');
+      assert.equal('aggregateRating' in node, false);
     }
 
     const softwareApp = jsonLd['@graph'].find(
@@ -104,7 +146,7 @@ describe('VoxForging SEO metadata and structured data', () => {
     assert.ok(softwareApp);
     assert.match(
       String(softwareApp.description),
-      /browser-based audio workbench and voice changer/i
+      /browser-based audio workbench and online voice changer/i
     );
   });
 
@@ -128,6 +170,7 @@ describe('VoxForging SEO metadata and structured data', () => {
     const expectedLocs = PUBLIC_SITEMAP_ROUTES.map((p) => `${SITE_URL}${p}`);
     assert.deepEqual(locs, expectedLocs);
     assert.equal(new Set(locs).size, locs.length);
+    assert.ok(locs.includes('https://voxforge-6an.pages.dev/about'));
 
     for (const privatePath of ['/login', '/register', '/dashboard']) {
       assert.equal(

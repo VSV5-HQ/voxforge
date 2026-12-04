@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Footer } from './components/Footer';
 import { Navbar } from './components/Navbar';
+import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { HomePage } from './pages/HomePage';
@@ -74,12 +75,17 @@ export default function App() {
             onNavigate={navigate}
           />
         )}
+        {currentPath === '/about' && <AboutPage onNavigate={navigate} />}
         {currentPath === '/how-it-works' && (
           <HowItWorksPage onNavigate={navigate} />
         )}
-        {currentPath === '/privacy-policy' && <PrivacyPolicyPage />}
-        {currentPath === '/terms-of-service' && <TermsOfServicePage />}
-        {currentPath === '/contact' && <ContactPage />}
+        {currentPath === '/privacy-policy' && (
+          <PrivacyPolicyPage onNavigate={navigate} />
+        )}
+        {currentPath === '/terms-of-service' && (
+          <TermsOfServicePage onNavigate={navigate} />
+        )}
+        {currentPath === '/contact' && <ContactPage onNavigate={navigate} />}
         {currentPath === '/login' && (
           <LoginPage
             onNavigate={navigate}
