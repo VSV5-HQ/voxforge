@@ -25,7 +25,7 @@ const GUIDE_STEPS = [
     instructions:
       'Select Record Voice and approve your browser microphone permission prompt. While recording, VoxForging displays an elapsed timer and live input level bars so you can verify signal strength before clicking Stop Recording. Your take decodes locally and loads onto the interactive waveform.',
     example:
-      'Example: Don’t have a mic connected right now? Click Try Demo Voice to load a synthesized vocal clip immediately and explore every control.',
+      'Example: Don’t have a mic connected right now? Click Try Demo Voice to load the built-in MP3 preview track immediately and explore every control.',
   },
   {
     number: '03',

@@ -22,11 +22,18 @@ import {
 import {
   buildEffectGraph,
   buildPitchSpeedBuffer,
-  createDemoClipVariant,
-  createDemoVoiceBuffer,
   encodeOriginalAudio,
   renderTransformedAudio,
 } from '../audio/engine';
+import {
+  computePitchSpeedBufferAsync,
+  needsBufferPreProcessing,
+} from '../audio/dspRunner';
+import {
+  createPreviewBatchSlices,
+  DEFAULT_PREVIEW_AUDIO_NAME,
+  loadDefaultPreviewAudio,
+} from '../audio/previewAudio';
 import {
   buildBatchOutputFilename,
   deduplicateFilenames,
@@ -112,6 +119,10 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   );
   const [showExportOptions, setShowExportOptions] = useState<boolean>(false);
   const [isDecoding, setIsDecoding] = useState<boolean>(false);
+  const [isLoadingDemo, setIsLoadingDemo] = useState<boolean>(false);
+  const [isProcessingEffect, setIsProcessingEffect] = useState<boolean>(false);
+  const [processedWetBuffer, setProcessedWetBuffer] =
+    useState<AudioBuffer | null>(null);
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -121,6 +132,9 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   const [isBatchProcessing, setIsBatchProcessing] = useState<boolean>(false);
   const [isDecodingBatch, setIsDecodingBatch] = useState<boolean>(false);
   const [previewingBatchId, setPreviewingBatchId] = useState<string | null>(null);
+
+  const previewCardRequestRef = useRef<number>(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const playbackAnalyserRef = useRef<AnalyserNode | null>(null);
@@ -188,18 +202,60 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     return sliceAudioBuffer(null, sourceBuffer, deferredTrimStart, deferredTrimEnd);
   }, [sourceBuffer, deferredTrimStart, deferredTrimEnd]);
 
-  // Precompute processed pitch/speed/pre-DSP AudioBuffer separately from A/B monitor state
-  // so toggling between Original (A) and Processed (B) is instantaneous with zero DSP lag
-  const processedWetBuffer = useMemo(() => {
-    if (!trimmedSourceBuffer) return null;
-    return buildPitchSpeedBuffer(
-      null,
+  // Compute processed pitch/speed/pre-DSP AudioBuffer off the main thread when heavy
+  // DSP is active, keeping UI interactions smooth even on 2m13s+ stereo tracks.
+  useEffect(() => {
+    if (!trimmedSourceBuffer) {
+      setProcessedWetBuffer(null);
+      setIsProcessingEffect(false);
+      return;
+    }
+
+    if (
+      !needsBufferPreProcessing(
+        deferredPitchSemitones,
+        deferredSpeed,
+        activePreset,
+        deferredIntensity
+      )
+    ) {
+      setProcessedWetBuffer(trimmedSourceBuffer);
+      setIsProcessingEffect(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsProcessingEffect(true);
+
+    void computePitchSpeedBufferAsync(
+      audioCtxRef.current,
       trimmedSourceBuffer,
       deferredPitchSemitones,
       deferredSpeed,
       activePreset,
-      deferredIntensity
-    );
+      deferredIntensity,
+      controller.signal
+    )
+      .then((buf) => {
+        if (!controller.signal.aborted) {
+          setProcessedWetBuffer(buf);
+          setIsProcessingEffect(false);
+        }
+      })
+      .catch((err) => {
+        if (
+          (err as { name?: string })?.name === 'AbortError' ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        setProcessedWetBuffer(trimmedSourceBuffer);
+        setIsProcessingEffect(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
   }, [
     trimmedSourceBuffer,
     deferredPitchSemitones,
@@ -219,6 +275,9 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   }, [sourceBuffer]);
 
   const stopPlayback = useCallback((resetPosition = false) => {
+    previewCardRequestRef.current += 1;
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -508,7 +567,7 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
   );
 
   const handlePreviewPresetCard = useCallback(
-    (preset: VoicePreset) => {
+    async (preset: VoicePreset) => {
       if (previewingPresetId === preset.id) {
         stopPlayback(false);
         return;
@@ -516,26 +575,82 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
 
       stopPlayback(false);
       setErrorMessage(null);
+
+      const reqId = previewCardRequestRef.current;
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+
+      // Create/resume AudioContext synchronously within the user click gesture
       const ctx = getAudioContext();
 
       let baseClip = trimmedSourceBuffer;
       if (!baseClip) {
-        const demo = createDemoVoiceBuffer(ctx);
-        setSourceBuffer(demo);
-        setSourceName('Studio Demo Voice Clip');
-        setTrimStart(0);
-        setTrimEnd(Math.round(demo.duration * 100) / 100);
-        baseClip = demo;
+        setIsLoadingDemo(true);
+        setStatusMessage(`Loading preview audio (${DEFAULT_PREVIEW_AUDIO_NAME})...`);
+        try {
+          const demo = await loadDefaultPreviewAudio(ctx);
+          if (reqId !== previewCardRequestRef.current || controller.signal.aborted) {
+            return;
+          }
+          setSourceBuffer(demo);
+          setSourceName(DEFAULT_PREVIEW_AUDIO_NAME);
+          setTrimStart(0);
+          setTrimEnd(Math.round(demo.duration * 100) / 100);
+          baseClip = demo;
+        } catch {
+          if (reqId === previewCardRequestRef.current) {
+            setErrorMessage(
+              'Could not load the default preview audio file. Please check your connection or upload an MP3/WAV file.'
+            );
+            setStatusMessage(null);
+          }
+          return;
+        } finally {
+          if (reqId === previewCardRequestRef.current) {
+            setIsLoadingDemo(false);
+          }
+        }
       }
 
-      const previewBuf = buildPitchSpeedBuffer(
-        ctx,
-        baseClip,
-        preset.pitchSemitones,
-        preset.speed,
-        preset.id,
-        1.0
-      );
+      if (
+        needsBufferPreProcessing(
+          preset.pitchSemitones,
+          preset.speed,
+          preset.id,
+          1.0
+        )
+      ) {
+        setStatusMessage(`Preparing ${preset.name} preview...`);
+      }
+
+      let previewBuf: AudioBuffer;
+      try {
+        previewBuf = await computePitchSpeedBufferAsync(
+          ctx,
+          baseClip,
+          preset.pitchSemitones,
+          preset.speed,
+          preset.id,
+          1.0,
+          controller.signal
+        );
+      } catch (err) {
+        if (
+          (err as { name?: string })?.name === 'AbortError' ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        if (reqId === previewCardRequestRef.current) {
+          setErrorMessage(`Failed to prepare ${preset.name} preview.`);
+          setStatusMessage(null);
+        }
+        return;
+      }
+
+      if (reqId !== previewCardRequestRef.current || controller.signal.aborted) {
+        return;
+      }
 
       const source = ctx.createBufferSource();
       source.buffer = previewBuf;
@@ -600,25 +715,40 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePreset, pitchSemitones, speed, effectIntensity, trimStart, trimEnd]);
 
-  const handleLoadDemo = useCallback(() => {
+  const handleLoadDemo = useCallback(async () => {
+    if (isLoadingDemo) return;
     stopPlayback(true);
     setErrorMessage(null);
+    setIsLoadingDemo(true);
+    setStatusMessage(`Loading preview audio (${DEFAULT_PREVIEW_AUDIO_NAME})...`);
     const ctx = getAudioContext();
-    const demo = createDemoVoiceBuffer(ctx);
-    setSourceBuffer(demo);
-    setSourceName('Studio Demo Voice Clip');
-    setTrimStart(0);
-    setTrimEnd(Math.round(demo.duration * 100) / 100);
-    setAbMode('processed');
-    setCurrentTime(0);
-    setStatusMessage(
-      'Demo voice clip loaded. Pick any preset or press Play Preview.'
-    );
-  }, [getAudioContext, stopPlayback]);
+
+    try {
+      const demo = await loadDefaultPreviewAudio(ctx);
+      setSourceBuffer(demo);
+      setSourceName(DEFAULT_PREVIEW_AUDIO_NAME);
+      setTrimStart(0);
+      setTrimEnd(Math.round(demo.duration * 100) / 100);
+      setAbMode('processed');
+      setCurrentTime(0);
+      setStatusMessage(
+        `Loaded preview audio "${DEFAULT_PREVIEW_AUDIO_NAME}" (${formatTimecode(
+          demo.duration
+        )}). Pick any preset or press Play Preview.`
+      );
+    } catch {
+      setErrorMessage(
+        'Could not load the default preview audio file. Please check your connection or upload an MP3/WAV file.'
+      );
+      setStatusMessage(null);
+    } finally {
+      setIsLoadingDemo(false);
+    }
+  }, [getAudioContext, isLoadingDemo, stopPlayback]);
 
   useEffect(() => {
     if (demoTrigger > 0) {
-      handleLoadDemo();
+      void handleLoadDemo();
     }
   }, [demoTrigger, handleLoadDemo]);
 
@@ -701,25 +831,33 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
     setIsDecodingBatch(false);
   };
 
-  const handleLoadDemoBatch = () => {
+  const handleLoadDemoBatch = async () => {
+    if (isBatchProcessing || isDecodingBatch || isLoadingDemo) return;
     stopPlayback(true);
     setErrorMessage(null);
+    setIsDecodingBatch(true);
     const ctx = getAudioContext();
-    const demoSpecs: Array<{ name: string; variant: 0 | 1 | 2 }> = [
-      { name: '01-intro-greeting.wav', variant: 0 },
-      { name: '02-radio-callout.wav', variant: 1 },
-      { name: '03-outro-narration.wav', variant: 2 },
-    ];
-    const items: BatchQueueItem[] = demoSpecs.map((spec) => ({
-      id: `demo-${spec.variant}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      originalName: spec.name,
-      sourceBuffer: createDemoClipVariant(ctx, spec.variant),
-      status: 'queued',
-    }));
-    setBatchItems(items);
-    setStatusMessage(
-      'Loaded 3 demo clips into the batch queue. Choose an effect and click Apply Effects to All.'
-    );
+
+    try {
+      const previewBuf = await loadDefaultPreviewAudio(ctx);
+      const slices = createPreviewBatchSlices(ctx, previewBuf);
+      const items: BatchQueueItem[] = slices.map((slice, idx) => ({
+        id: `demo-${idx}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        originalName: slice.name,
+        sourceBuffer: slice.buffer,
+        status: 'queued',
+      }));
+      setBatchItems(items);
+      setStatusMessage(
+        `Loaded 3 clips from "${DEFAULT_PREVIEW_AUDIO_NAME}" into the batch queue. Choose an effect and click Apply Effects to All.`
+      );
+    } catch {
+      setErrorMessage(
+        'Could not load the default preview audio file for batch processing. Please add local audio files instead.'
+      );
+    } finally {
+      setIsDecodingBatch(false);
+    }
   };
 
   const handleProcessBatchAll = async () => {
@@ -1382,12 +1520,12 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
 
             <button
               type="button"
-              onClick={handleLoadDemo}
-              disabled={isRecording || isDecoding}
+              onClick={() => void handleLoadDemo()}
+              disabled={isRecording || isDecoding || isLoadingDemo}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Volume2 className="h-4 w-4 text-slate-500" aria-hidden="true" />
-              Try Demo Voice
+              {isLoadingDemo ? 'Loading...' : 'Try Demo Voice'}
             </button>
 
             {sourceBuffer && (
@@ -1533,10 +1671,17 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
               <button
                 type="button"
                 onClick={togglePlayPause}
-                disabled={!activePlaybackBuffer || isRecording}
+                disabled={
+                  !activePlaybackBuffer ||
+                  isRecording ||
+                  isLoadingDemo ||
+                  (abMode === 'processed' && isProcessingEffect)
+                }
                 className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 min-h-[44px] whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
               >
-                {isPlaying ? (
+                {abMode === 'processed' && isProcessingEffect ? (
+                  <span>Processing...</span>
+                ) : isPlaying ? (
                   <>
                     <Pause className="h-4 w-4 fill-current" aria-hidden="true" />
                     Pause Preview
@@ -1703,7 +1848,7 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
               markBatchOutdated();
             }}
             onAddFiles={(files) => void addFilesToBatch(files)}
-            onLoadDemoBatch={handleLoadDemoBatch}
+            onLoadDemoBatch={() => void handleLoadDemoBatch()}
             onProcessAll={() => void handleProcessBatchAll()}
             onDownloadItem={handleDownloadBatchItem}
             onDownloadAllZip={() => void handleDownloadBatchZip()}
@@ -1751,7 +1896,7 @@ export function VoiceStudio({ studioRef, demoTrigger = 0 }: VoiceStudioProps) {
             previewingPresetId={previewingPresetId}
             favoriteIds={favoriteIds}
             recentIds={recentIds}
-            onPreviewPreset={handlePreviewPresetCard}
+            onPreviewPreset={(preset) => void handlePreviewPresetCard(preset)}
             onApplyPreset={(preset) => handleSelectPreset(preset.id)}
             onToggleFavorite={handleToggleFavorite}
           />
